@@ -1,4 +1,4 @@
-successfully downloaded text file (SHA: a0d35a07ce938b3db10a15e9bf6e9bbfad43d01c)name: Android CI
+name: Android CI
 
 on:
   push:
