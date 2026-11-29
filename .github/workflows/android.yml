@@ -24,12 +24,18 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Generate Android project & apply adblock patch
+      - name: Cap add android
+        run: npx cap add android
+
+      - name: Apply adblock patch
         run: |
-          npx cap add android
+          set -x
+          ls -la custom/
           cp custom/MainActivity.java android/app/src/main/java/com/example/xshell/MainActivity.java
           cp custom/adblock_hosts.txt android/app/src/main/assets/adblock_hosts.txt
-          npx cap sync android
+
+      - name: Cap sync
+        run: npx cap sync android
 
       - name: Build debug APK
         run: |
