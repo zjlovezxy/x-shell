@@ -1,0 +1,13 @@
+# X (Twitter) 广告与追踪域名黑名单
+# 精确匹配该域名及其所有子域名;可自行增删,推送后 Actions 会重新打包
+ads-twitter.com
+analytics.twitter.com
+et.twimg.com
+twstt.com
+sb.scorecardresearch.com
+google-analytics.com
+googletagmanager.com
+doubleclick.net
+googlesyndication.com
+app-measurement.com
+crashlytics.com
