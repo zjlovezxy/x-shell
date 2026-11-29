@@ -1,0 +1,13 @@
+{
+  "appId": "com.example.xshell",
+  "appName": "X Shell",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  },
+  "server": {
+    "url": "https://x.com",
+    "androidScheme": "https",
+    "hostname": "x-shell.local"
+  }
+}
