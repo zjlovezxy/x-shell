@@ -37,8 +37,8 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Build release APK (unsigned, on tags)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Build release APK
+        if: startsWith(github.ref, 'refs/tags/v') || hashFiles('.release-trigger') != ''
         run: |
           cd android
           ./gradlew assembleRelease --no-daemon
@@ -49,17 +49,35 @@ jobs:
           name: x-shell-debug
           path: android/app/build/outputs/apk/debug/*.apk
 
-      - name: Upload release APK
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Upload release APK artifact
+        if: startsWith(github.ref, 'refs/tags/v') || hashFiles('.release-trigger') != ''
         uses: actions/upload-artifact@v4
         with:
           name: x-shell-release-unsigned
           path: android/app/build/outputs/apk/release/*.apk
 
-      - name: Release to GitHub Releases
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Resolve release tag
+        if: startsWith(github.ref, 'refs/tags/v') || hashFiles('.release-trigger') != ''
+        id: reltag
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=$(tr -d '[:space:]' < .release-trigger)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create GitHub Release with APKs
+        if: startsWith(github.ref, 'refs/tags/v') || hashFiles('.release-trigger') != ''
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.reltag.outputs.tag }}
+          name: X Shell ${{ steps.reltag.outputs.tag }}
+          body: |
+            X Shell 安卓客户端(WebView 壳加载 x.com + 去广告)
+
+            - app-debug.apk:调试签名,可直接安装
+            - app-release-unsigned.apk:未签名,需自行签名后安装
+          make_latest: true
           files: |
             android/app/build/outputs/apk/debug/*.apk
             android/app/build/outputs/apk/release/*.apk
