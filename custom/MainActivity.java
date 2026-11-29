@@ -4,10 +4,14 @@ import android.annotation.SuppressLint;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.GestureDetector;
+import android.view.MotionEvent;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+
+import androidx.activity.OnBackPressedCallback;
 
 import com.getcapacitor.BridgeActivity;
 
@@ -20,27 +24,33 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * WebView 壳加载 x.com,双层去广告:
- *  1. 网络层:shouldInterceptRequest 拦截 adblock_hosts.txt 中的广告/追踪域名(请求根本不发出)
- *  2. UI 层:注入 JS 隐藏时间线里的 Promoted(推广)帖子 + 注入 CSS
+ * WebView 壳加载 x.com:
+ *  1. 双层去广告(网络层域名拦截 + JS 隐藏 Promoted 帖子)
+ *  2. 屏幕左/右边缘横滑 = 网页后退
+ *  3. 物理返回键 = 网页后退,无可后退历史才退出
+ *  4. 外部链接跳系统浏览器
  */
 public class MainActivity extends BridgeActivity {
 
     private Set<String> blockHosts = new HashSet<>();
+    private GestureDetector gestureDetector;
+    private float edgePx;          // 边缘感应区宽度(px)
+    private static final int EDGE_DP = 40;
+    private static final int MIN_FLING_VX = 800;   // 横滑最小速度 px/s
 
     // JS:MutationObserver 移除含 placementTracking(推广帖标记)或 "Promoted/广告" 字样的推文
     private static final String ADBLOCK_JS =
         "(function(){" +
-        "var CSS='[data-testid=\"placementTracking\"]{display:none!important}'" +
-        "+',div[data-testid=\"cellInnerDiv\"]:has([data-testid=\"placementTracking\"]){display:none!important}';" +
+        "var CSS='[data-testid="placementTracking"]{display:none!important}'" +
+        "+',div[data-testid="cellInnerDiv"]:has([data-testid="placementTracking"]){display:none!important}';" +
         "var st=document.createElement('style');st.textContent=CSS;document.documentElement.appendChild(st);" +
         "var kill=function(el){" +
-        " var cell=el.closest('div[data-testid=\"cellInnerDiv\"]')||el.closest('article');" +
+        " var cell=el.closest('div[data-testid="cellInnerDiv"]')||el.closest('article');" +
         " if(cell){cell.style.display='none';cell.setAttribute('data-adblock-hidden','1');return true;}" +
         " el.style.display='none';return true;};" +
         "var sweep=function(){" +
-        " document.querySelectorAll('[data-testid=\"placementTracking\"]').forEach(kill);" +
-        " document.querySelectorAll('span[data-testid=\"app-text-transition-container\"]').forEach(function(s){" +
+        " document.querySelectorAll('[data-testid="placementTracking"]').forEach(kill);" +
+        " document.querySelectorAll('span[data-testid="app-text-transition-container"]').forEach(function(s){" +
         "  var t=s.textContent||'';" +
         "  if(/^(Promoted|推广|广告|Sponsored)$/.test(t.trim())){kill(s);}" +
         " });};" +
@@ -59,8 +69,46 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         loadBlockHosts();
 
-        WebView webView = this.bridge.getWebView();
+        final WebView webView = this.bridge.getWebView();
         webView.setWebViewClient(new AdBlockClient());
+
+        // ---- 屏幕边缘横滑返回 ----
+        edgePx = EDGE_DP * getResources().getDisplayMetrics().density;
+        gestureDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onFling(MotionEvent e1, MotionEvent e2, float vx, float vy) {
+                if (e1 == null || e2 == null) return false;
+                float dx = e2.getX() - e1.getX();
+                float dy = Math.abs(e2.getY() - e1.getY());
+                boolean horizontalEnough = Math.abs(dx) > 120 && dy < 120
+                        && Math.abs(vx) > MIN_FLING_VX && Math.abs(vx) > Math.abs(vy) * 1.5f;
+                if (!horizontalEnough) return false;
+                float x1 = e1.getX();
+                boolean fromLeftEdge  = x1 <= edgePx && dx > 0;
+                boolean fromRightEdge = x1 >= webView.getWidth() - edgePx && dx < 0;
+                if ((fromLeftEdge || fromRightEdge) && webView.canGoBack()) {
+                    webView.goBack();
+                    return true;
+                }
+                return false;
+            }
+        });
+        webView.setOnTouchListener((v, ev) -> {
+            gestureDetector.onTouchEvent(ev);
+            return false; // 不消费,保证网页正常滚动/点击
+        });
+
+        // ---- 物理返回键:优先网页后退 ----
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (webView.canGoBack()) {
+                    webView.goBack();
+                } else {
+                    finish();
+                }
+            }
+        });
     }
 
     private void loadBlockHosts() {
